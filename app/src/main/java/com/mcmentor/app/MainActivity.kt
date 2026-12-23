@@ -2,7 +2,6 @@
 package com.mcmentor.app
 
 import android.Manifest
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -17,8 +16,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
 
     private val bg = Color.rgb(12, 14, 18)
     private val panel = Color.rgb(25, 29, 35)
@@ -50,7 +51,7 @@ class MainActivity : Activity() {
 
     private val notificationPermissionLauncher =
         registerForActivityResult(
-            android.app.ActivityResultContracts.RequestPermission()
+            ActivityResultContracts.RequestPermission()
         ) { granted ->
 
             if (granted) {
