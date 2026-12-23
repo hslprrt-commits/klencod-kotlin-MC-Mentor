@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace "com.mcmentor.app"
-    compileSdk 34
+    compileSdk 35
 
     defaultConfig {
         applicationId "com.mcmentor.app"
