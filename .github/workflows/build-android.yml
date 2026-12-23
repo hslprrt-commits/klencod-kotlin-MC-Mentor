@@ -1,3 +1,4 @@
+
 name: Build Android Kotlin APK
 
 on:
@@ -34,6 +35,20 @@ jobs:
           packages: 'platforms;android-34 build-tools;34.0.0'
           accept-android-sdk-licenses: true
 
+      - name: Verify AndroidManifest
+        shell: bash
+        run: |
+          FILE="app/src/main/AndroidManifest.xml"
+
+          echo "===== Manifest location ====="
+          ls -l "$FILE"
+
+          echo "===== Manifest content ====="
+          cat -n "$FILE"
+
+          echo "===== XML validation ====="
+          python3 -c "import xml.etree.ElementTree as ET; ET.parse('$FILE'); print('XML syntax: VALID')"
+
       - name: Build debug APK
         shell: bash
         run: |
@@ -41,27 +56,26 @@ jobs:
           LOG="$RUNNER_TEMP/klencod-gradle.log"
 
           if [ -f gradlew ]; then
-            echo "✅ Using Gradle Wrapper (gradlew)"
-            chmod +x gradlew || true
-            ./gradlew --no-daemon --build-cache --parallel \
+            chmod +x gradlew
+            ./gradlew --no-daemon --stacktrace --info \
               :app:assembleDebug -x lint -x test 2>&1 | tee "$LOG"
           else
-            echo "⚠️ gradlew غير موجود — استخدام gradle من النظام"
-            echo "ℹ️ هذا شائع في المشاريع المستوردة من الخارج"
-            gradle --no-daemon --build-cache --parallel \
+            gradle --no-daemon --stacktrace --info \
               :app:assembleDebug -x lint -x test 2>&1 | tee "$LOG"
           fi
 
-      - name: Print compiler diagnostics on failure
+      - name: Print diagnostics on failure
         if: failure()
         shell: bash
         run: |
           LOG="$RUNNER_TEMP/klencod-gradle.log"
-          echo "===== Klencod compiler diagnostics ====="
-          if [[ -f "$LOG" ]]; then
-            grep -E 'error:|warning:|FAILED|Compilation failed|BUILD FAILED|What went wrong' "$LOG" | tail -n 120 || true
-          else
-            echo "Gradle output file was not created."
+
+          echo "===== XML / Manifest diagnostics ====="
+
+          if [ -f "$LOG" ]; then
+            grep -Ei \
+              'SAXParseException|lineNumber|columnNumber|ManifestMerger|Error parsing|Caused by:|What went wrong|BUILD FAILED|error:' \
+              "$LOG" | tail -n 160 || true
           fi
 
       - name: Upload APK artifact
