@@ -1,5 +1,5 @@
-// Root build.gradle (Kotlin)
-// ملاحظة: repositories معرّفة في settings.gradle فقط.
+
+// Root build.gradle
 
 plugins {
     id 'com.android.application' version '8.5.2' apply false

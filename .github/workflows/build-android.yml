@@ -35,34 +35,77 @@ jobs:
           packages: 'platforms;android-34 build-tools;34.0.0'
           accept-android-sdk-licenses: true
 
+      - name: Verify Project Files
+        shell: bash
+        run: |
+          set -e
+
+          echo "===== Project structure ====="
+
+          test -f settings.gradle || test -f settings.gradle.kts
+          test -f build.gradle || test -f build.gradle.kts
+          test -f app/build.gradle || test -f app/build.gradle.kts
+          test -f gradlew
+
+          echo "Required Gradle files found."
+
+          echo "===== Gradle Wrapper ====="
+          chmod +x gradlew
+          ./gradlew --version
+
       - name: Verify AndroidManifest
         shell: bash
         run: |
+          set -e
+
           FILE="app/src/main/AndroidManifest.xml"
 
           echo "===== Manifest location ====="
+          test -f "$FILE"
           ls -l "$FILE"
 
           echo "===== Manifest content ====="
           cat -n "$FILE"
 
           echo "===== XML validation ====="
-          python3 -c "import xml.etree.ElementTree as ET; ET.parse('$FILE'); print('XML syntax: VALID')"
+
+          python3 -c "
+          import xml.etree.ElementTree as ET
+          ET.parse('$FILE')
+          print('XML syntax: VALID')
+          "
 
       - name: Build debug APK
         shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
+
           LOG="$RUNNER_TEMP/klencod-gradle.log"
 
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew --no-daemon --stacktrace --info \
-              :app:assembleDebug -x lint -x test 2>&1 | tee "$LOG"
-          else
-            gradle --no-daemon --stacktrace --info \
-              :app:assembleDebug -x lint -x test 2>&1 | tee "$LOG"
-          fi
+          ./gradlew \
+            --no-daemon \
+            --stacktrace \
+            --build-cache \
+            :app:assembleDebug \
+            -x lint \
+            -x test \
+            2>&1 | tee "$LOG"
+
+      - name: Verify APK
+        if: success()
+        shell: bash
+        run: |
+          set -e
+
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+
+          echo "===== APK verification ====="
+
+          test -f "$APK"
+
+          ls -lh "$APK"
+
+          echo "APK build completed successfully."
 
       - name: Print diagnostics on failure
         if: failure()
@@ -70,18 +113,21 @@ jobs:
         run: |
           LOG="$RUNNER_TEMP/klencod-gradle.log"
 
-          echo "===== XML / Manifest diagnostics ====="
+          echo "===== Build diagnostics ====="
 
           if [ -f "$LOG" ]; then
             grep -Ei \
-              'SAXParseException|lineNumber|columnNumber|ManifestMerger|Error parsing|Caused by:|What went wrong|BUILD FAILED|error:' \
+              'SAXParseException|lineNumber|columnNumber|ManifestMerger|Error parsing|Caused by:|What went wrong|BUILD FAILED|error:|Unresolved reference' \
               "$LOG" | tail -n 160 || true
+          else
+            echo "Gradle log not found."
           fi
 
       - name: Upload APK artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: klencod-kotlin-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: MC-Mentor-debug-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7

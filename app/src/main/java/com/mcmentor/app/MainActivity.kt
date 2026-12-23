@@ -1,11 +1,15 @@
 
 package com.mcmentor.app
 
+import android.Manifest
 import android.app.Activity
-import android.os.Bundle
+import android.app.AlertDialog
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -13,7 +17,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import android.app.AlertDialog
 
 class MainActivity : Activity() {
 
@@ -22,6 +25,10 @@ class MainActivity : Activity() {
     private val green = Color.rgb(80, 210, 125)
     private val white = Color.WHITE
     private val muted = Color.rgb(160, 170, 180)
+
+    private val prefsName = "mc_mentor_progress"
+    private val keyXp = "xp"
+    private val keyCompleted = "completed_lessons"
 
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
@@ -37,21 +44,23 @@ class MainActivity : Activity() {
         "Advanced Administration"
     )
 
-    private var completedLessons = 0
+    private val completedLessons = mutableSetOf<String>()
+
     private var xp = 0
 
     private val notificationPermissionLauncher =
         registerForActivityResult(
             android.app.ActivityResultContracts.RequestPermission()
         ) { granted ->
+
             if (granted) {
                 NotificationHelper.setEnabled(this, true)
 
-                NotificationHelper.send(
+                Toast.makeText(
                     this,
-                    "MC Mentor",
-                    "تم تفعيل الإشعارات بنجاح."
-                )
+                    "تم تفعيل الإشعارات",
+                    Toast.LENGTH_SHORT
+                ).show()
             } else {
                 Toast.makeText(
                     this,
@@ -59,6 +68,8 @@ class MainActivity : Activity() {
                     Toast.LENGTH_SHORT
                 ).show()
             }
+
+            showNotificationSettings()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,29 +78,90 @@ class MainActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
 
-        setupNotifications()
+        loadProgress()
+
+        NotificationHelper.createChannel(this)
+
         showHome()
     }
 
-    private fun setupNotifications() {
-        NotificationHelper.createChannel(this)
+    // =========================
+    // Progress Storage
+    // =========================
 
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
+    private fun loadProgress() {
 
-            val granted =
-                checkSelfPermission(
-                    android.Manifest.permission.POST_NOTIFICATIONS
-                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val prefs = getSharedPreferences(
+            prefsName,
+            MODE_PRIVATE
+        )
 
-            if (!granted) {
-                notificationPermissionLauncher.launch(
-                    android.Manifest.permission.POST_NOTIFICATIONS
-                )
-            }
-        }
+        xp = prefs.getInt(keyXp, 0)
+
+        completedLessons.clear()
+
+        completedLessons.addAll(
+            prefs.getStringSet(
+                keyCompleted,
+                emptySet()
+            ) ?: emptySet()
+        )
     }
 
+    private fun saveProgress() {
+
+        getSharedPreferences(
+            prefsName,
+            MODE_PRIVATE
+        ).edit()
+            .putInt(keyXp, xp)
+            .putStringSet(
+                keyCompleted,
+                completedLessons.toSet()
+            )
+            .apply()
+    }
+
+    private fun completeLesson(name: String) {
+
+        if (completedLessons.contains(name)) {
+
+            Toast.makeText(
+                this,
+                "لقد أكملت هذا الدرس سابقاً",
+                Toast.LENGTH_SHORT
+            ).show()
+
+            return
+        }
+
+        completedLessons.add(name)
+        xp += 50
+
+        saveProgress()
+
+        NotificationHelper.send(
+            this,
+            "أحسنت! تم إكمال الدرس",
+            "لقد أكملت درس: $name",
+            2002
+        )
+
+        Toast.makeText(
+            this,
+            "+50 XP",
+            Toast.LENGTH_SHORT
+        ).show()
+
+        showHome()
+    }
+
+    // =========================
+    // Main Layout
+    // =========================
+
     private fun createRoot() {
+
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
@@ -102,21 +174,17 @@ class MainActivity : Activity() {
             setPadding(20, 22, 20, 18)
         }
 
-        val title = text(
-            "MC MENTOR",
-            25f,
-            green,
-            true
+        header.addView(
+            text("MC MENTOR", 25f, green, true)
         )
 
-        val subtitle = text(
-            "MINECRAFT SERVER ACADEMY",
-            11f,
-            muted
+        header.addView(
+            text(
+                "MINECRAFT SERVER ACADEMY",
+                11f,
+                muted
+            )
         )
-
-        header.addView(title)
-        header.addView(subtitle)
 
         root.addView(header)
 
@@ -141,7 +209,12 @@ class MainActivity : Activity() {
         createNavigation()
     }
 
+    // =========================
+    // Navigation
+    // =========================
+
     private fun createNavigation() {
+
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -173,11 +246,13 @@ class MainActivity : Activity() {
         label: String,
         action: () -> Unit
     ) {
+
         val button = Button(this).apply {
             text = label
             textSize = 11f
             setTextColor(white)
             setBackgroundColor(Color.TRANSPARENT)
+
             setOnClickListener {
                 action()
             }
@@ -193,7 +268,12 @@ class MainActivity : Activity() {
         )
     }
 
+    // =========================
+    // Home
+    // =========================
+
     private fun showHome() {
+
         createRoot()
 
         content.addView(
@@ -217,7 +297,7 @@ class MainActivity : Activity() {
 
         addCard(
             "مستوى تقدمك",
-            "$completedLessons / ${lessons.size} درس مكتمل"
+            "${completedLessons.size} / ${lessons.size} درس مكتمل"
         )
 
         addCard(
@@ -225,12 +305,17 @@ class MainActivity : Activity() {
             "$xp XP"
         )
 
+        addCard(
+            "الدروس المتبقية",
+            "${(lessons.size - completedLessons.size).coerceAtLeast(0)} درس"
+        )
+
         addSpace()
 
         addSectionTitle("ابدأ التعلم")
 
-        lessons.take(3).forEach { lesson ->
-            addLessonCard(lesson)
+        lessons.take(3).forEach {
+            addLessonCard(it)
         }
 
         addSpace()
@@ -240,33 +325,59 @@ class MainActivity : Activity() {
         }
     }
 
+    // =========================
+    // Lessons
+    // =========================
+
     private fun showLessons() {
+
         createRoot()
 
         addSectionTitle("جميع الدروس")
 
-        lessons.forEach { lesson ->
-            addLessonCard(lesson)
+        lessons.forEach {
+            addLessonCard(it)
         }
     }
 
     private fun addLessonCard(name: String) {
+
+        val isCompleted = completedLessons.contains(name)
+
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(16, 14, 16, 14)
             background = rounded(panel, 14)
         }
 
-        val title = text(name, 16f, white, true)
+        card.addView(
+            text(
+                name,
+                16f,
+                white,
+                true
+            )
+        )
 
-        val description = text(
-            "درس تعليمي لإدارة سيرفرات Minecraft",
-            12f,
-            muted
+        card.addView(
+            text(
+                if (isCompleted)
+                    "تم إكمال هذا الدرس"
+                else
+                    "درس تعليمي لإدارة سيرفرات Minecraft",
+                12f,
+                if (isCompleted) green else muted
+            )
         )
 
         val button = Button(this).apply {
-            text = "فتح الدرس"
+
+            text = if (isCompleted) {
+                "تم الإكمال"
+            } else {
+                "فتح الدرس"
+            }
+
             textSize = 12f
             setTextColor(bg)
             background = rounded(green, 10)
@@ -275,9 +386,6 @@ class MainActivity : Activity() {
                 showLessonDialog(name)
             }
         }
-
-        card.addView(title)
-        card.addView(description)
 
         card.addView(
             button,
@@ -301,58 +409,95 @@ class MainActivity : Activity() {
     }
 
     private fun showLessonDialog(name: String) {
+
+        val completed = completedLessons.contains(name)
+
         AlertDialog.Builder(this)
             .setTitle(name)
             .setMessage(
-                "هذا نموذج أولي لصفحة الدرس. " +
-                "محتوى الدروس التعليمي سيضاف لاحقاً."
+                if (completed) {
+                    "لقد أكملت هذا الدرس سابقاً."
+                } else {
+                    "هذا نموذج أولي لصفحة الدرس. " +
+                    "المحتوى التعليمي التفصيلي سيضاف لاحقاً."
+                }
             )
-            .setPositiveButton("إكمال الدرس") { _, _ ->
+            .setPositiveButton(
+                if (completed) "إغلاق" else "إكمال الدرس"
+            ) { dialog, _ ->
 
-                completedLessons++
-                xp += 50
+                if (!completed) {
+                    completeLesson(name)
+                }
 
-                NotificationHelper.send(
-                    this,
-                    "أحسنت! تم إكمال الدرس",
-                    "لقد أكملت درس: $name",
-                    2002
-                )
-
-                Toast.makeText(
-                    this,
-                    "+50 XP",
-                    Toast.LENGTH_SHORT
-                ).show()
-
-                showHome()
+                dialog.dismiss()
             }
-            .setNegativeButton("إغلاق", null)
+            .setNegativeButton(
+                if (completed) "رجوع" else "إغلاق",
+                null
+            )
             .show()
     }
 
+    // =========================
+    // Notifications
+    // =========================
+
+    private fun hasNotificationPermission(): Boolean {
+
+        return if (Build.VERSION.SDK_INT >= 33) {
+
+            checkSelfPermission(
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+
+        } else {
+            true
+        }
+    }
+
+    private fun requestNotificationPermission() {
+
+        if (Build.VERSION.SDK_INT >= 33) {
+
+            notificationPermissionLauncher.launch(
+                Manifest.permission.POST_NOTIFICATIONS
+            )
+
+        } else {
+
+            NotificationHelper.setEnabled(this, true)
+            showNotificationSettings()
+        }
+    }
+
     private fun showNotificationSettings() {
+
         createRoot()
 
         addSectionTitle("إعدادات الإشعارات")
 
+        val enabled = NotificationHelper.isEnabled(this)
+        val permissionGranted = hasNotificationPermission()
+
         addCard(
             "حالة الإشعارات",
-            if (NotificationHelper.isEnabled(this))
-                "مفعّلة"
-            else
-                "متوقفة"
+            when {
+                !permissionGranted ->
+                    "تحتاج إلى منح صلاحية الإشعارات"
+
+                enabled ->
+                    "مفعّلة"
+
+                else ->
+                    "متوقفة"
+            }
         )
 
         addActionButton("تفعيل الإشعارات") {
-            if (android.os.Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(
-                    android.Manifest.permission.POST_NOTIFICATIONS
-                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) {
-                notificationPermissionLauncher.launch(
-                    android.Manifest.permission.POST_NOTIFICATIONS
-                )
+
+            if (!hasNotificationPermission()) {
+                requestNotificationPermission()
             } else {
                 NotificationHelper.setEnabled(this, true)
                 showNotificationSettings()
@@ -360,47 +505,84 @@ class MainActivity : Activity() {
         }
 
         addActionButton("إيقاف الإشعارات") {
+
             NotificationHelper.setEnabled(this, false)
             showNotificationSettings()
         }
 
         addActionButton("إرسال إشعار تجريبي") {
-            NotificationHelper.send(
-                this,
-                "MC Mentor",
-                "هذا إشعار تجريبي من التطبيق."
-            )
+
+            if (!hasNotificationPermission()) {
+
+                requestNotificationPermission()
+
+            } else if (!NotificationHelper.isEnabled(this)) {
+
+                Toast.makeText(
+                    this,
+                    "فعّل الإشعارات أولاً",
+                    Toast.LENGTH_SHORT
+                ).show()
+
+            } else {
+
+                NotificationHelper.send(
+                    this,
+                    "MC Mentor",
+                    "هذا إشعار تجريبي من التطبيق."
+                )
+            }
         }
     }
 
+    // =========================
+    // Profile
+    // =========================
+
     private fun showProfile() {
+
         createRoot()
 
         addSectionTitle("حسابي")
 
         addCard(
             "التقدم",
-            "$completedLessons دروس مكتملة"
+            "${completedLessons.size} دروس مكتملة"
         )
 
         addCard(
             "الخبرة",
             "$xp XP"
         )
+
+        addCard(
+            "إنجازاتك",
+            "${completedLessons.size} من ${lessons.size}"
+        )
     }
+
+    // =========================
+    // UI Helpers
+    // =========================
 
     private fun addCard(
         title: String,
         description: String
     ) {
+
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(16, 16, 16, 16)
             background = rounded(panel, 14)
         }
 
-        card.addView(text(title, 16f, white, true))
-        card.addView(text(description, 13f, muted))
+        card.addView(
+            text(title, 16f, white, true)
+        )
+
+        card.addView(
+            text(description, 13f, muted)
+        )
 
         content.addView(
             card,
@@ -414,6 +596,7 @@ class MainActivity : Activity() {
     }
 
     private fun addSectionTitle(title: String) {
+
         content.addView(
             text(title, 21f, white, true)
         )
@@ -425,6 +608,7 @@ class MainActivity : Activity() {
         label: String,
         action: () -> Unit
     ) {
+
         val button = Button(this).apply {
             text = label
             textSize = 13f
@@ -448,6 +632,7 @@ class MainActivity : Activity() {
     }
 
     private fun addSpace() {
+
         content.addView(
             View(this),
             LinearLayout.LayoutParams(
@@ -463,7 +648,9 @@ class MainActivity : Activity() {
         color: Int,
         bold: Boolean = false
     ): TextView {
+
         return TextView(this).apply {
+
             text = value
             textSize = size
             setTextColor(color)
@@ -480,6 +667,7 @@ class MainActivity : Activity() {
         color: Int,
         radius: Int
     ): GradientDrawable {
+
         return GradientDrawable().apply {
             setColor(color)
             cornerRadius = radius.toFloat()

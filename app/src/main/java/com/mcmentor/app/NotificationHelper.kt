@@ -63,6 +63,12 @@ object NotificationHelper {
     ) {
         if (!isEnabled(context)) return
 
+        val notificationManager = NotificationManagerCompat.from(context)
+
+        if (!notificationManager.areNotificationsEnabled()) {
+            return
+        }
+
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(
                 context,
@@ -106,8 +112,6 @@ object NotificationHelper {
             .setContentIntent(pendingIntent)
             .build()
 
-        NotificationManagerCompat
-            .from(context)
-            .notify(notificationId, notification)
+        notificationManager.notify(notificationId, notification)
     }
 }
